@@ -1,6 +1,7 @@
 import os
 import sys
 import uuid
+import json
 import asyncio
 import threading
 from typing import Dict, Any, Optional
@@ -20,7 +21,7 @@ from core.utils import is_valid_youtube_url, get_default_download_dir, format_by
 
 app = FastAPI(
     title="YouTube Video & Audio Downloader API",
-    description="Full-stack asynchronous YouTube downloader API with SSE streaming progress.",
+    description="Full-stack asynchronous YouTube downloader API with real-time streaming progress.",
     version="2.0.0"
 )
 
@@ -38,7 +39,6 @@ history_mgr = HistoryManager()
 
 # Job storage for live tracking
 jobs: Dict[str, Dict[str, Any]] = {}
-job_events: Dict[str, asyncio.Event] = {}
 
 class ParseRequest(BaseModel):
     url: str
@@ -79,7 +79,7 @@ async def start_download(req: DownloadRequest, background_tasks: BackgroundTasks
         "job_id": job_id,
         "url": url,
         "quality": req.quality,
-        "status": "queued",
+        "status": "downloading",
         "percentage": 0.0,
         "speed_str": "0 B/s",
         "eta_str": "00:00",
@@ -91,8 +91,6 @@ async def start_download(req: DownloadRequest, background_tasks: BackgroundTasks
     }
     jobs[job_id] = job_data
 
-    loop = asyncio.get_running_loop()
-
     def progress_callback(data):
         job_data.update(data)
         job_data["status"] = data.get("status", "downloading")
@@ -102,6 +100,10 @@ async def start_download(req: DownloadRequest, background_tasks: BackgroundTasks
             job_data["status"] = "completed"
             job_data["filepath"] = filepath
             job_data["percentage"] = 100.0
+            job_data["downloaded_str"] = format_bytes(os.path.getsize(filepath))
+            job_data["total_str"] = job_data["downloaded_str"]
+            job_data["speed_str"] = "Done"
+            job_data["eta_str"] = "00:00"
             # Save history entry
             history_mgr.add_entry(
                 title=os.path.basename(filepath),
@@ -115,7 +117,6 @@ async def start_download(req: DownloadRequest, background_tasks: BackgroundTasks
             job_data["error"] = message
 
     def run_job():
-        job_data["status"] = "downloading"
         try:
             downloader.download(
                 url=url,
@@ -129,7 +130,14 @@ async def start_download(req: DownloadRequest, background_tasks: BackgroundTasks
             job_data["error"] = str(e)
 
     background_tasks.add_task(run_job)
-    return {"job_id": job_id, "status": "queued"}
+    return {"job_id": job_id, "status": "downloading"}
+
+@app.get("/api/job/{job_id}")
+async def get_job_status(job_id: str):
+    """Returns current status and live metrics for a specific download job."""
+    if job_id not in jobs:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return jobs[job_id]
 
 @app.get("/api/stream/{job_id}")
 async def stream_job_progress(job_id: str, request: Request):
@@ -144,15 +152,14 @@ async def stream_job_progress(job_id: str, request: Request):
 
             job_data = jobs.get(job_id, {})
             yield {
-                "event": "update",
-                "data": job_data
+                "data": json.dumps(job_data)
             }
 
             status = job_data.get("status")
             if status in ["completed", "failed", "cancelled"]:
                 break
 
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.3)
 
     return EventSourceResponse(event_generator())
 

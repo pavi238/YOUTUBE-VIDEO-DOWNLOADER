@@ -46,6 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentMetadata = null;
     let selectedQuality = "Best Quality";
     let activeEventSource = null;
+    let pollTimer = null;
 
     // --- 1. Event Listeners ---
     elements.btnPaste.addEventListener('click', handlePasteClipboard);
@@ -208,7 +209,7 @@ document.addEventListener('DOMContentLoaded', () => {
         elements.metadataSection.classList.remove('hidden');
     }
 
-    // --- 4. Asynchronous Download & SSE Progress Telemetry ---
+    // --- 4. Asynchronous Download & Real-Time Progress Telemetry ---
     async function handleStartDownload() {
         const url = elements.urlInput.value.trim();
         if (!url) return;
@@ -234,7 +235,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             const { job_id } = await response.json();
-            listenToJobStream(job_id);
+            startTelemetryTracking(job_id);
 
         } catch (err) {
             showToast(err.message, "error");
@@ -242,43 +243,75 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function listenToJobStream(jobId) {
+    function startTelemetryTracking(jobId) {
         if (activeEventSource) {
             activeEventSource.close();
         }
+        if (pollTimer) {
+            clearInterval(pollTimer);
+        }
 
-        activeEventSource = new EventSource(`/api/stream/${jobId}`);
+        let isJobFinished = false;
 
-        activeEventSource.onmessage = (event) => {
-            try {
-                const data = JSON.parse(event.data);
-                updateProgressUI(data);
+        const processUpdate = (data) => {
+            if (!data || isJobFinished) return;
+            updateProgressUI(data);
 
-                if (data.status === 'completed') {
-                    activeEventSource.close();
-                    setDownloadLoading(false);
-                    showToast("Download completed successfully!", "success");
+            if (data.status === 'completed') {
+                isJobFinished = true;
+                cleanupTracking();
+                setDownloadLoading(false);
+                showToast("Download completed successfully!", "success");
 
-                    elements.btnSaveFile.href = `/api/file/${jobId}`;
-                    elements.btnSaveFile.setAttribute("download", data.filename || "video");
-                    elements.progressCompleteFooter.classList.remove('hidden');
-                    
-                    loadHistory();
-                } else if (data.status === 'failed') {
-                    activeEventSource.close();
-                    setDownloadLoading(false);
-                    showToast(data.error || "Download failed.", "error");
-                }
-            } catch (e) {
-                console.error("SSE parse error", e);
+                elements.btnSaveFile.href = `/api/file/${jobId}`;
+                elements.btnSaveFile.setAttribute("download", data.filename || "video");
+                elements.progressCompleteFooter.classList.remove('hidden');
+                
+                loadHistory();
+            } else if (data.status === 'failed') {
+                isJobFinished = true;
+                cleanupTracking();
+                setDownloadLoading(false);
+                showToast(data.error || "Download failed.", "error");
             }
         };
 
-        activeEventSource.onerror = (err) => {
-            console.error("SSE Connection Error", err);
-            activeEventSource.close();
-            setDownloadLoading(false);
+        const cleanupTracking = () => {
+            if (activeEventSource) activeEventSource.close();
+            if (pollTimer) clearInterval(pollTimer);
         };
+
+        // 1. SSE Stream
+        try {
+            activeEventSource = new EventSource(`/api/stream/${jobId}`);
+            const handleSseMsg = (event) => {
+                try {
+                    const raw = event.data;
+                    const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                    processUpdate(data);
+                } catch (e) {
+                    console.error("SSE parse error", e);
+                }
+            };
+            activeEventSource.onmessage = handleSseMsg;
+            activeEventSource.addEventListener('update', handleSseMsg);
+        } catch (e) {
+            console.error("SSE Init error", e);
+        }
+
+        // 2. High-speed 300ms Backup Telemetry Ticker
+        pollTimer = setInterval(async () => {
+            if (isJobFinished) return;
+            try {
+                const res = await fetch(`/api/job/${jobId}`);
+                if (res.ok) {
+                    const jobData = await res.json();
+                    processUpdate(jobData);
+                }
+            } catch (e) {
+                // Ignore transient network poll errors
+            }
+        }, 350);
     }
 
     function resetProgressDisplay() {
@@ -287,7 +320,7 @@ document.addEventListener('DOMContentLoaded', () => {
         elements.metricSpeed.textContent = '0 B/s';
         elements.metricEta.textContent = '00:00';
         elements.metricSize.textContent = '0 B / 0 B';
-        elements.progressStage.textContent = 'Queued';
+        elements.progressStage.textContent = 'Downloading';
         elements.progressFilename.textContent = currentMetadata ? currentMetadata.title : 'Processing...';
     }
 
