@@ -1,0 +1,8 @@
+yt-dlp>=2024.3.10
+customtkinter>=5.2.2
+pillow>=10.2.0
+rich>=13.7.1
+requests>=2.31.0
+fastapi>=0.100.0
+uvicorn>=0.22.0
+sse-starlette>=1.6.0

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YouTube Downloader Pro - High-Speed Video & Audio Extraction</title>
+    <meta name="description" content="Production-ready YouTube Video and Audio Downloader supporting 4K, 1080p, and MP3 extraction.">
+    
+    <!-- Google Fonts & Remix Icons -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/remixicon@4.1.0/fonts/remixicon.css" rel="stylesheet"/>
+    
+    <!-- App Stylesheet -->
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="app-background"></div>
+
+    <!-- Navigation Header -->
+    <header class="navbar">
+        <div class="container nav-container">
+            <div class="brand">
+                <div class="brand-icon">
+                    <i class="ri-youtube-fill"></i>
+                </div>
+                <div class="brand-text">
+                    <span class="brand-name">YouTube Downloader</span>
+                    <span class="brand-badge">PRO v2.0</span>
+                </div>
+            </div>
+
+            <div class="nav-actions">
+                <div class="status-badge" id="ffmpeg-badge">
+                    <span class="dot pulse"></span>
+                    <span id="ffmpeg-status-text">FFmpeg Ready</span>
+                </div>
+                <button class="icon-btn" id="btn-theme-toggle" title="Toggle Theme">
+                    <i class="ri-moon-line"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Application Canvas -->
+    <main class="main-content container">
+        
+        <!-- Hero Search & URL Input Card -->
+        <section class="glass-card hero-card">
+            <div class="hero-header">
+                <h2>Extract High-Quality Videos & Audio</h2>
+                <p>Paste any YouTube link, playlist, or short to get started instantly.</p>
+            </div>
+
+            <div class="input-group">
+                <div class="input-wrapper">
+                    <i class="ri-link input-icon"></i>
+                    <input type="url" id="url-input" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false">
+                    <button class="btn-input-action" id="btn-paste" title="Paste Clipboard">
+                        <i class="ri-clipboard-line"></i> Paste
+                    </button>
+                    <button class="btn-input-action text-danger hidden" id="btn-clear" title="Clear Input">
+                        <i class="ri-close-line"></i>
+                    </button>
+                </div>
+                <button class="btn-primary" id="btn-parse">
+                    <i class="ri-search-line"></i>
+                    <span>Fetch Info</span>
+                </button>
+            </div>
+            
+            <div class="input-error-msg hidden" id="input-error">
+                <i class="ri-error-warning-line"></i> Please enter a valid YouTube video or playlist URL.
+            </div>
+        </section>
+
+        <!-- Video Metadata & Resolution Card (Hidden until metadata fetched) -->
+        <section class="glass-card metadata-card hidden" id="metadata-section">
+            <div class="media-container">
+                <div class="thumbnail-wrapper">
+                    <img id="meta-thumbnail" src="" alt="Video Thumbnail">
+                    <span class="duration-badge" id="meta-duration">00:00</span>
+                </div>
+
+                <div class="media-details">
+                    <h3 class="video-title" id="meta-title">Video Title Placeholder</h3>
+                    <div class="meta-row">
+                        <span class="meta-item"><i class="ri-user-line"></i> <strong id="meta-channel">Channel Name</strong></span>
+                        <span class="meta-item"><i class="ri-eye-line"></i> <span id="meta-views">0 views</span></span>
+                    </div>
+
+                    <!-- Quality / Format Selection Pills -->
+                    <div class="format-selection">
+                        <label class="section-label">Select Resolution / Format:</label>
+                        <div class="format-pills" id="format-pills-container">
+                            <!-- Dynamically populated pills -->
+                        </div>
+                    </div>
+
+                    <!-- Download Trigger Row -->
+                    <div class="download-action-row">
+                        <button class="btn-accent" id="btn-start-download">
+                            <i class="ri-download-cloud-2-line"></i>
+                            <span>Start Download</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Live Download Telemetry Panel (Hidden until download starts) -->
+        <section class="glass-card progress-card hidden" id="progress-section">
+            <div class="progress-header">
+                <div class="progress-title-group">
+                    <span class="stage-badge" id="progress-stage">Downloading</span>
+                    <span class="progress-filename" id="progress-filename">video.mp4</span>
+                </div>
+                <span class="progress-pct" id="progress-pct">0.0%</span>
+            </div>
+
+            <!-- Animated Progress Bar -->
+            <div class="progress-bar-container">
+                <div class="progress-bar-fill" id="progress-bar-fill" style="width: 0%;"></div>
+            </div>
+
+            <!-- Telemetry Metrics Grid -->
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <span class="metric-label">Download Speed</span>
+                    <span class="metric-value" id="metric-speed">0 B/s</span>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-label">Time Remaining (ETA)</span>
+                    <span class="metric-value" id="metric-eta">00:00</span>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-label">File Size</span>
+                    <span class="metric-value" id="metric-size">0 B / 0 B</span>
+                </div>
+            </div>
+
+            <!-- Save File Direct Action Button -->
+            <div class="progress-footer hidden" id="progress-complete-footer">
+                <a id="btn-save-file" class="btn-success" href="#" download>
+                    <i class="ri-file-download-line"></i> Save File to Browser Downloads
+                </a>
+            </div>
+        </section>
+
+        <!-- History & Analytics Panel -->
+        <section class="glass-card history-section">
+            <div class="section-header">
+                <div class="section-title">
+                    <i class="ri-history-line"></i>
+                    <h3>Recent Download History</h3>
+                </div>
+                <div class="history-controls">
+                    <button class="btn-subtle" id="btn-refresh-history">
+                        <i class="ri-refresh-line"></i> Refresh
+                    </button>
+                    <button class="btn-subtle btn-danger-text" id="btn-clear-history">
+                        <i class="ri-delete-bin-line"></i> Clear
+                    </button>
+                </div>
+            </div>
+
+            <div class="history-list" id="history-list-container">
+                <!-- Dynamically populated history cards -->
+                <div class="empty-state">
+                    <i class="ri-inbox-line"></i>
+                    <p>No downloads in history yet.</p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Floating Toast Notifications Container -->
+    <div class="toast-container" id="toast-container"></div>
+
+    <!-- App JavaScript -->
+    <script src="/static/app.js"></script>
+</body>
+</html>
